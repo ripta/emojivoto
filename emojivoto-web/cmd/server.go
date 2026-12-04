@@ -5,12 +5,13 @@ import (
 	"os"
 	"time"
 
+	"contrib.go.opencensus.io/exporter/ocagent"
 	pb "github.com/buoyantio/emojivoto/emojivoto-web/gen/proto"
 	"github.com/buoyantio/emojivoto/emojivoto-web/web"
-	"google.golang.org/grpc"
-	"contrib.go.opencensus.io/exporter/ocagent"
 	"go.opencensus.io/plugin/ocgrpc"
 	"go.opencensus.io/trace"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 var (
@@ -51,9 +52,9 @@ func main() {
 
 func openGrpcClientConnection(host string) *grpc.ClientConn {
 	log.Printf("Connecting to [%s]", host)
-	conn, err := grpc.Dial(
+	conn, err := grpc.NewClient(
 		host,
-		grpc.WithInsecure(),
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithStatsHandler(new(ocgrpc.ClientHandler)))
 
 	if err != nil {
