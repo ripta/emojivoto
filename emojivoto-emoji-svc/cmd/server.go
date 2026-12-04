@@ -13,7 +13,8 @@ import (
 	"contrib.go.opencensus.io/exporter/ocagent"
 	"github.com/buoyantio/emojivoto/emojivoto-emoji-svc/api"
 	"github.com/buoyantio/emojivoto/emojivoto-emoji-svc/emoji"
-	"github.com/grpc-ecosystem/go-grpc-prometheus"
+	grpcprom "github.com/grpc-ecosystem/go-grpc-middleware/providers/prometheus"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.opencensus.io/plugin/ocgrpc"
 	"go.opencensus.io/trace"
@@ -63,13 +64,15 @@ func main() {
 
 	// Start grpc server
 	go func() {
-		grpc_prometheus.EnableHandlingTimeHistogram()
+		srvMetrics := grpcprom.NewServerMetrics(grpcprom.WithServerHandlingTimeHistogram())
+		prometheus.MustRegister(srvMetrics)
 		grpcServer := grpc.NewServer(
 			grpc.StatsHandler(&ocgrpc.ServerHandler{}),
-			grpc.StreamInterceptor(grpc_prometheus.StreamServerInterceptor),
-			grpc.UnaryInterceptor(grpc_prometheus.UnaryServerInterceptor),
+			grpc.ChainStreamInterceptor(srvMetrics.StreamServerInterceptor()),
+			grpc.ChainUnaryInterceptor(srvMetrics.UnaryServerInterceptor()),
 		)
 		api.NewGrpServer(grpcServer, allEmoji)
+		srvMetrics.InitializeMetrics(grpcServer)
 		log.Printf("Starting grpc server on GRPC_PORT=[%s]", grpcPort)
 		err := grpcServer.Serve(lis)
 		errs <- err
