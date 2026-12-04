@@ -1,8 +1,16 @@
+# OC_AGENT_HOST is read by the OpenCensus builds (the buoyantio/*:v11
+# images in ../deployment); OTEL_EXPORTER_OTLP_ENDPOINT by current builds.
 - op: add
   path: /spec/template/spec/containers/0/env/-
   value:
     name: OC_AGENT_HOST
     value: oc-collector.tracing:55678
+
+- op: add
+  path: /spec/template/spec/containers/0/env/-
+  value:
+    name: OTEL_EXPORTER_OTLP_ENDPOINT
+    value: http://oc-collector.tracing:4317
 
 - op: add
   path: /spec/template/metadata/annotations

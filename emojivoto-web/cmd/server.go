@@ -1,15 +1,16 @@
 package main
 
 import (
+	"context"
 	"log"
 	"os"
-	"time"
+	"os/signal"
+	"syscall"
 
-	"contrib.go.opencensus.io/exporter/ocagent"
 	pb "github.com/buoyantio/emojivoto/emojivoto-web/gen/proto"
 	"github.com/buoyantio/emojivoto/emojivoto-web/web"
-	"go.opencensus.io/plugin/ocgrpc"
-	"go.opencensus.io/trace"
+	"github.com/buoyantio/emojivoto/internal/tracing"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
@@ -20,7 +21,6 @@ var (
 	votingsvcHost        = os.Getenv("VOTINGSVC_HOST")
 	indexBundle          = os.Getenv("INDEX_BUNDLE")
 	webpackDevServerHost = os.Getenv("WEBPACK_DEV_SERVER")
-	ocagentHost          = os.Getenv("OC_AGENT_HOST")
 )
 
 func main() {
@@ -29,15 +29,10 @@ func main() {
 		log.Fatalf("WEB_PORT (currently [%s]) EMOJISVC_HOST (currently [%s]) and VOTINGSVC_HOST (currently [%s]) INDEX_BUNDLE (currently [%s]) environment variables must me set.", webPort, emojisvcHost, votingsvcHost, indexBundle)
 	}
 
-	oce, err := ocagent.NewExporter(
-		ocagent.WithInsecure(),
-		ocagent.WithReconnectionPeriod(5*time.Second),
-		ocagent.WithAddress(ocagentHost),
-		ocagent.WithServiceName("web"))
+	shutdownTracing, err := tracing.Init(context.Background(), "web")
 	if err != nil {
-		log.Fatalf("Failed to create ocagent-exporter: %v", err)
+		log.Fatalf("Failed to set up tracing: %v", err)
 	}
-	trace.RegisterExporter(oce)
 
 	votingSvcConn := openGrpcClientConnection(votingsvcHost)
 	votingClient := pb.NewVotingServiceClient(votingSvcConn)
@@ -47,7 +42,12 @@ func main() {
 	emojiSvcClient := pb.NewEmojiServiceClient(emojiSvcConn)
 	defer emojiSvcConn.Close()
 
-	web.StartServer(webPort, webpackDevServerHost, indexBundle, emojiSvcClient, votingClient)
+	go web.StartServer(webPort, webpackDevServerHost, indexBundle, emojiSvcClient, votingClient)
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGTERM)
+	log.Printf("Caught signal %v, shutting down", <-sig)
+	shutdownTracing()
 }
 
 func openGrpcClientConnection(host string) *grpc.ClientConn {
@@ -55,7 +55,7 @@ func openGrpcClientConnection(host string) *grpc.ClientConn {
 	conn, err := grpc.NewClient(
 		host,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithStatsHandler(new(ocgrpc.ClientHandler)))
+		grpc.WithStatsHandler(otelgrpc.NewClientHandler()))
 
 	if err != nil {
 		panic(err)

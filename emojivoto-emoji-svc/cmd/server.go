@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net"
@@ -8,23 +9,20 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
-	"contrib.go.opencensus.io/exporter/ocagent"
 	"github.com/buoyantio/emojivoto/emojivoto-emoji-svc/api"
 	"github.com/buoyantio/emojivoto/emojivoto-emoji-svc/emoji"
+	"github.com/buoyantio/emojivoto/internal/tracing"
 	grpcprom "github.com/grpc-ecosystem/go-grpc-middleware/providers/prometheus"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-	"go.opencensus.io/plugin/ocgrpc"
-	"go.opencensus.io/trace"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
 )
 
 var (
-	grpcPort    = os.Getenv("GRPC_PORT")
-	promPort    = os.Getenv("PROM_PORT")
-	ocagentHost = os.Getenv("OC_AGENT_HOST")
+	grpcPort = os.Getenv("GRPC_PORT")
+	promPort = os.Getenv("PROM_PORT")
 )
 
 func main() {
@@ -33,15 +31,10 @@ func main() {
 		log.Fatalf("GRPC_PORT (currently [%s]) environment variable must me set to run the server.", grpcPort)
 	}
 
-	oce, err := ocagent.NewExporter(
-		ocagent.WithInsecure(),
-		ocagent.WithReconnectionPeriod(5*time.Second),
-		ocagent.WithAddress(ocagentHost),
-		ocagent.WithServiceName("emoji"))
+	shutdownTracing, err := tracing.Init(context.Background(), "emoji")
 	if err != nil {
-		log.Fatalf("Failed to create ocagent-exporter: %v", err)
+		log.Fatalf("Failed to set up tracing: %v", err)
 	}
-	trace.RegisterExporter(oce)
 
 	allEmoji := emoji.NewAllEmoji()
 
@@ -67,7 +60,7 @@ func main() {
 		srvMetrics := grpcprom.NewServerMetrics(grpcprom.WithServerHandlingTimeHistogram())
 		prometheus.MustRegister(srvMetrics)
 		grpcServer := grpc.NewServer(
-			grpc.StatsHandler(&ocgrpc.ServerHandler{}),
+			grpc.StatsHandler(otelgrpc.NewServerHandler()),
 			grpc.ChainStreamInterceptor(srvMetrics.StreamServerInterceptor()),
 			grpc.ChainUnaryInterceptor(srvMetrics.UnaryServerInterceptor()),
 		)
@@ -81,10 +74,12 @@ func main() {
 	// Catch shutdown
 	go func() {
 		sig := make(chan os.Signal, 1)
-		signal.Notify(sig, syscall.SIGINT, syscall.SIGQUIT)
+		signal.Notify(sig, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGTERM)
 		s := <-sig
 		errs <- fmt.Errorf("caught signal %v", s)
 	}()
 
-	log.Fatal(<-errs)
+	err = <-errs
+	shutdownTracing()
+	log.Fatal(err)
 }
