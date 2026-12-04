@@ -3,7 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"io/ioutil"
+	"io"
 	"log"
 	"math/rand"
 	"net/http"
@@ -35,7 +35,6 @@ type emoji struct {
 }
 
 func main() {
-	rand.Seed(time.Now().UnixNano())
 
 	webHost := os.Getenv("WEB_HOST")
 	if webHost == "" {
@@ -117,7 +116,7 @@ func shortcodes(webURL string, hostOverride string) ([]string, error) {
 	}
 	defer resp.Body.Close()
 
-	bytes, err := ioutil.ReadAll(resp.Body)
+	bytes, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
 	}

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
-	"io/ioutil"
 	"log"
 	"net/http"
 	"os"
@@ -352,7 +351,7 @@ func (app *WebApp) indexHandler(w http.ResponseWriter, r *http.Request) {
 
 func (app *WebApp) jsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/javascript")
-	f, err := ioutil.ReadFile(app.indexBundle)
+	f, err := os.ReadFile(app.indexBundle)
 	if err != nil {
 		panic(err)
 	}
