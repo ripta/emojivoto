@@ -1,7 +1,7 @@
-FROM golang:1.24-trixie AS go-base
+FROM golang:1.27.4-trixie AS go-base
 
 
-FROM node:24-trixie AS node-base
+FROM node:26.14.0-trixie AS node-base
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -11,6 +11,10 @@ RUN apt-get update \
         jq \
         nghttp2 \
     && rm -rf /var/lib/apt/lists/*
+
+# Node 26 images no longer bundle Yarn, and the webapp still builds with
+# Yarn 1. This is the version node:24 images shipped.
+RUN npm install -g yarn@1.22.22
 
 ENV GOTOOLCHAIN=local
 ENV GOPATH=/go
