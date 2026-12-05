@@ -1,6 +1,8 @@
-ARG PROJECT_ID
+# The base image, built from Dockerfile-base. cloudbuild.yaml and the
+# Makefile tag it with a hash of that file and pass the full reference.
+ARG BASE_IMAGE
 
-FROM gcr.io/$PROJECT_ID/emojivoto-base:v14 AS build
+FROM ${BASE_IMAGE} AS build
 WORKDIR /app
 COPY . .
 RUN apt update && apt install -y unzip protoc-gen-go protoc-gen-go-grpc

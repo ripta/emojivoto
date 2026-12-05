@@ -1,0 +1,45 @@
+# Shared by the emojivoto-pr and emojivoto-main triggers.
+#
+# The base image is tagged with a hash of Dockerfile-base, so a change to that
+# file gets a new tag instead of overwriting an existing one. Each build reuses
+# the base for the current hash when it is already in the registry, and builds
+# it otherwise. Only emojivoto-main (_PUSH_BASE=true) pushes a newly built base.
+# A PR build keeps it on the worker, where the app build below still uses it.
+#
+# Shell variables are written $$name, because Cloud Build reads $name as one of
+# its own substitutions. The hash must match BASE_TAG in the Makefile.
+substitutions:
+  _PUSH_BASE: "false"
+
+steps:
+  - id: base
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -euc
+      - |
+        tag=$$(sha256sum Dockerfile-base | cut -c1-12)
+        base=gcr.io/$PROJECT_ID/emojivoto-base:$$tag
+        echo "$$base" > /workspace/base_image
+        if docker manifest inspect "$$base" > /dev/null 2>&1; then
+          echo "Reusing $$base"
+          exit 0
+        fi
+        echo "Building $$base"
+        docker build -t "$$base" -f Dockerfile-base .
+        if [ "$_PUSH_BASE" = true ]; then
+          docker push "$$base"
+        fi
+
+  - id: app
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -euc
+      - |
+        docker build -f Dockerfile \
+          --build-arg BASE_IMAGE="$$(cat /workspace/base_image)" \
+          -t gcr.io/$PROJECT_ID/emojivoto:commit-$SHORT_SHA .
+
+images:
+  - gcr.io/$PROJECT_ID/emojivoto:commit-$SHORT_SHA

@@ -4,11 +4,15 @@ include ./common.mk
 
 all: build integration-tests
 
+# Tag the base by a hash of Dockerfile-base, the same way cloudbuild.yaml does.
+BASE_TAG := $(shell (sha256sum Dockerfile-base 2>/dev/null || shasum -a 256 Dockerfile-base) | cut -c1-12)
+BASE_IMAGE ?= ripta/emojivoto-base:$(BASE_TAG)
+
 build-base-docker-image:
-	docker build . -f Dockerfile-base -t "ripta/emojivoto-base:$(IMAGE_TAG)" --progress plain
+	docker build . -f Dockerfile-base -t "$(BASE_IMAGE)" --progress plain
 
 build-docker-image: build-base-docker-image
-	docker build . -t "ripta/emojivoto:$(IMAGE_TAG)" --progress plain
+	docker build . --build-arg BASE_IMAGE="$(BASE_IMAGE)" -t "ripta/emojivoto:$(IMAGE_TAG)" --progress plain
 
 web:
 	$(MAKE) -C emojivoto-web
