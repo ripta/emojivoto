@@ -13,5 +13,5 @@ RUN mkdir -p /target/usr/bin \
     && cp -p ./emojivoto-web/target/emojivoto-vote-bot /target/usr/bin/ \
     && cp -p ./emojivoto-web/target/emojivoto-web /target/usr/bin/
 
-FROM debian:trixie
+FROM debian:trixie-slim
 COPY --from=build /target/ /
