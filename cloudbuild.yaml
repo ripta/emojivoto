@@ -1,7 +1,9 @@
 # Shared by the emojivoto-pr and emojivoto-main triggers.
 #
-# The base image is tagged with a hash of Dockerfile-base, so a change to that
-# file gets a new tag instead of overwriting an existing one. Each build reuses
+# The base image is tagged dockerfile-<first 12 hex digits of sha256 of
+# Dockerfile-base>, so a change to that file gets a new tag instead of
+# overwriting an existing one. The prefix says what was hashed: it is not a git
+# commit (the app image's commit- tags) or an image digest. Each build reuses
 # the base for the current hash when it is already in the registry, and builds
 # it otherwise. Only emojivoto-main (_PUSH_BASE=true) pushes a newly built base.
 # A PR build keeps it on the worker, where the app build below still uses it.
@@ -19,7 +21,7 @@ steps:
       - -euc
       - |
         tag=$$(sha256sum Dockerfile-base | cut -c1-12)
-        base=gcr.io/$PROJECT_ID/emojivoto-base:$$tag
+        base=gcr.io/$PROJECT_ID/emojivoto-base:dockerfile-$$tag
         echo "$$base" > /workspace/base_image
         if docker manifest inspect "$$base" > /dev/null 2>&1; then
           echo "Reusing $$base"
