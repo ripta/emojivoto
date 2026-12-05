@@ -1,9 +1,10 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
-	"io/ioutil"
+	"io"
 	"log"
 	"math/rand"
 	"net/http"
@@ -12,9 +13,8 @@ import (
 	"strconv"
 	"time"
 
-	"contrib.go.opencensus.io/exporter/ocagent"
-	"go.opencensus.io/plugin/ochttp"
-	"go.opencensus.io/trace"
+	"github.com/buoyantio/emojivoto/internal/tracing"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 // VoteBot votes for emoji! :ballot_box_with_check:
@@ -25,9 +25,7 @@ import (
 // pick a favorite, so it picks one at random. C'mon VoteBot, try harder!
 
 var (
-	client = &http.Client{Transport: &ochttp.Transport{}}
-
-	ocagentHost = os.Getenv("OC_AGENT_HOST")
+	client = &http.Client{Transport: otelhttp.NewTransport(http.DefaultTransport)}
 )
 
 type emoji struct {
@@ -35,7 +33,6 @@ type emoji struct {
 }
 
 func main() {
-	rand.Seed(time.Now().UnixNano())
 
 	webHost := os.Getenv("WEB_HOST")
 	if webHost == "" {
@@ -58,16 +55,10 @@ func main() {
 		requestRate = 1
 	}
 
-	oce, err := ocagent.NewExporter(
-		ocagent.WithInsecure(),
-		ocagent.WithReconnectionPeriod(5*time.Second),
-		ocagent.WithAddress(ocagentHost),
-		ocagent.WithServiceName("vote-bot"))
+	shutdownTracing, err := tracing.Init(context.Background(), "vote-bot")
 	if err != nil {
-		log.Fatalf("Failed to create ocagent-exporter: %v", err)
+		log.Fatalf("Failed to set up tracing: %v", err)
 	}
-	trace.RegisterExporter(oce)
-	trace.ApplyConfig(trace.Config{DefaultSampler: trace.AlwaysSample()})
 
 	webURL := "http://" + webHost
 	if _, err := url.Parse(webURL); err != nil {
@@ -78,6 +69,7 @@ func main() {
 		// check if deadline has been reached, when TTL has been set.
 		if (!deadline.IsZero()) && time.Now().After(deadline) {
 			fmt.Printf("Time to live of %d seconds reached, completing\n", timeToLive)
+			shutdownTracing()
 			os.Exit(0)
 		}
 
@@ -117,7 +109,7 @@ func shortcodes(webURL string, hostOverride string) ([]string, error) {
 	}
 	defer resp.Body.Close()
 
-	bytes, err := ioutil.ReadAll(resp.Body)
+	bytes, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
 	}
