@@ -1,0 +1,36 @@
+# Version updates, on top of the security updates GitHub already opens.
+#
+# Minor and patch bumps are grouped into one PR per ecosystem, so a quiet week
+# costs one review. Major bumps still get a PR each, since those are the ones
+# that break. A bump to Dockerfile-base changes its hash, so cloudbuild.yaml
+# builds the new base for the PR and emojivoto-main pushes it once merged.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      gomod:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /emojivoto-web/webapp
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        update-types: [minor, patch]
+
+  # Dockerfile and Dockerfile-base: the Go and Node images in the base, and
+  # the Debian image the app runs on.
+  - package-ecosystem: docker
+    directory: /
+    # Unmaintained and does not build. Bumping its images would not fix that.
+    exclude-paths:
+      - Dockerfile-multi-arch
+    schedule:
+      interval: weekly
+    groups:
+      docker:
+        update-types: [minor, patch]
