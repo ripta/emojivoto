@@ -2,13 +2,12 @@ import React from 'react';
 import ReactDOM from 'react-dom';
 import Vote from './components/Vote.jsx';
 import Leaderboard from './components/Leaderboard.jsx';
-import gridStyles from './../css/grid.css';
-import styles from './../css/styles.css';
+import '../css/grid.css';
+import '../css/styles.css';
 
 import { BrowserRouter, Route, Switch } from 'react-router-dom';
 
 let appMain = document.getElementById('main');
-let appData = appMain.dataset;
 
 ReactDOM.render((
   <BrowserRouter>

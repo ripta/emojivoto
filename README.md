@@ -169,7 +169,7 @@ GRPC_PORT=8082 go run emojivoto-emoji-svc/cmd/server.go
 cd emojivoto-web/webapp
 yarn install
 yarn webpack # one time asset-bundling OR
-yarn webpack-dev-server --port 8083 # bundle/serve reloading assets
+NODE_ENV=development yarn webpack serve --port 8083 # bundle/serve reloading assets
 ```
 
 [In a separate terminal window] Start the web service
@@ -182,7 +182,7 @@ export EMOJISVC_HOST=localhost:8082
 # if you ran yarn webpack
 export INDEX_BUNDLE=emojivoto-web/webapp/dist/index_bundle.js
 
-# if you ran yarn webpack-dev-server
+# if you ran yarn webpack serve
 export WEBPACK_DEV_SERVER=http://localhost:8083
 
 # start the webserver
