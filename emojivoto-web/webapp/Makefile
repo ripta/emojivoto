@@ -3,5 +3,5 @@
 all: webpack
 
 webpack:
-	yarn install
+	yarn install --frozen-lockfile
 	yarn webpack
