@@ -1,23 +1,19 @@
-import React from 'react';
-import ReactDOM from 'react-dom';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Route, Routes } from 'react-router';
 import Vote from './components/Vote.jsx';
 import Leaderboard from './components/Leaderboard.jsx';
 import '../css/grid.css';
 import '../css/styles.css';
 
-import { BrowserRouter, Route, Switch } from 'react-router-dom';
-
-let appMain = document.getElementById('main');
-
-ReactDOM.render((
+createRoot(document.getElementById('main')).render(
   <BrowserRouter>
     <div>
       <div className="main-content">
-        <Switch>
-          <Route exact path="/" component = { Vote } />
-          <Route path="/leaderboard" component = { Leaderboard } />
-        </Switch>
+        <Routes>
+          <Route path="/" element={<Vote />} />
+          <Route path="/leaderboard" element={<Leaderboard />} />
+        </Routes>
       </div>
     </div>
   </BrowserRouter>
-), appMain);
+);

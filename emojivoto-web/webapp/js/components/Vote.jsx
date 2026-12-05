@@ -1,6 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
-import 'whatwg-fetch';
+import { Link } from 'react-router';
 
 const EmojiVotoPage = ({headline, contents, containerClass, preHeadline}) => {
   return (
