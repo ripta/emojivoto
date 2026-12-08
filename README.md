@@ -69,6 +69,25 @@ To deploy standalone to an existing cluster:
 kubectl apply -k github.com/BuoyantIO/emojivoto/kustomize/deployment
 ```
 
+### Workload variants
+
+`kustomize/deployment` is the base. The other overlays render the same app
+with a different workload kind or extra settings. They are for checking how a
+service mesh handles each kind, not for production.
+
+| Overlay | What it changes |
+| --- | --- |
+| `kustomize/daemonset` | Runs every component as a DaemonSet. |
+| `kustomize/statefulset` | Runs every component as a StatefulSet. |
+| `kustomize/job` | Runs every component as a Job. The servers never exit, so the Jobs never complete. |
+| `kustomize/tracing` | Adds the OTLP endpoint and Linkerd tracing annotations. |
+
+Render or apply any of them the same way as the base:
+
+```bash
+kubectl kustomize kustomize/statefulset | linkerd inject - | kubectl apply -f -
+```
+
 ### Generating some traffic
 
 The `VoteBot` service can generate some traffic for you. It votes on emoji
