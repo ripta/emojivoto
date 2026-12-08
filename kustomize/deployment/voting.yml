@@ -12,27 +12,29 @@ metadata:
   labels:
     app.kubernetes.io/name: voting
     app.kubernetes.io/part-of: emojivoto
-    app.kubernetes.io/version: v11
 spec:
   replicas: 1
   selector:
     matchLabels:
       app: voting-svc
-      version: v11
   template:
     metadata:
       labels:
         app: voting-svc
-        version: v11
     spec:
       serviceAccountName: voting
       containers:
-      - env:
+      - command:
+        - emojivoto-voting-svc
+        env:
         - name: GRPC_PORT
           value: "8080"
         - name: PROM_PORT
           value: "8801"
-        image: docker.l5d.io/buoyantio/emojivoto-voting-svc:v11
+        # Votes for doughnut always fail, so there is an error to find.
+        - name: FAILURE_RATE
+          value: "1.0"
+        image: ghcr.io/ripta/emojivoto
         name: voting-svc
         ports:
         - containerPort: 8080

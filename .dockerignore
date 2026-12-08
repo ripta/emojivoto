@@ -1,3 +1,7 @@
 /target/bin
 .dockerignore
 Dockerfile
+**/node_modules
+**/dist
+**/target
+**/gen
