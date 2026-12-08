@@ -2,7 +2,11 @@
 # Makefile tag it with a hash of that file and pass the full reference.
 ARG BASE_IMAGE
 
-FROM ${BASE_IMAGE} AS build
+# The build stage runs on the builder's own platform and cross-compiles the
+# Go binaries for TARGETARCH. The webapp bundle is the same on every
+# platform. So a multi-platform build needs no emulation.
+FROM --platform=$BUILDPLATFORM ${BASE_IMAGE} AS build
+ARG TARGETARCH
 WORKDIR /app
 COPY . .
 RUN apt update && apt install -y unzip protoc-gen-go protoc-gen-go-grpc

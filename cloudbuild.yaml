@@ -35,6 +35,9 @@ steps:
 
   - id: app
     name: gcr.io/cloud-builders/docker
+    # The Dockerfile uses BUILDPLATFORM and TARGETARCH, which need BuildKit.
+    env:
+      - DOCKER_BUILDKIT=1
     entrypoint: bash
     args:
       - -euc
