@@ -11,7 +11,12 @@ RUN mkdir -p /target/usr/bin \
     && cp -p ./emojivoto-emoji-svc/target/emojivoto-emoji-svc /target/usr/bin/ \
     && cp -p ./emojivoto-voting-svc/target/emojivoto-voting-svc /target/usr/bin/ \
     && cp -p ./emojivoto-web/target/emojivoto-vote-bot /target/usr/bin/ \
-    && cp -p ./emojivoto-web/target/emojivoto-web /target/usr/bin/
+    && cp -p ./emojivoto-web/target/emojivoto-web /target/usr/bin/ \
+    && mkdir -p /target/usr/share/emojivoto \
+    && cp -a ./emojivoto-web/target/dist ./emojivoto-web/target/web /target/usr/share/emojivoto/
 
 FROM debian:trixie-slim
 COPY --from=build /target/ /
+# The web server reads dist/ and web/favicon.ico relative to its working
+# directory.
+WORKDIR /usr/share/emojivoto
