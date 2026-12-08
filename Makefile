@@ -1,51 +1,49 @@
-include ./common.mk
-
-.PHONY: web emoji-svc voting-svc integration-tests push
-
-all: build integration-tests
+SHELL := bash -o pipefail
+.DEFAULT_GOAL := help
+.DELETE_ON_ERROR:
+.SUFFIXES:
+MAKEFLAGS += --warn-undefined-variables
 
 # Tag the base by a hash of Dockerfile-base, the same way cloudbuild.yaml does.
 BASE_TAG := $(shell (sha256sum Dockerfile-base 2>/dev/null || shasum -a 256 Dockerfile-base) | cut -c1-12)
-BASE_IMAGE ?= ripta/emojivoto-base:dockerfile-$(BASE_TAG)
+# The base image that build-docker-image builds on.
+BASE_IMAGE ?= emojivoto-base:dockerfile-$(BASE_TAG)
+# The tag build-docker-image gives the app image.
+IMAGE ?= emojivoto:local
 
-build-base-docker-image:
-	docker build . -f Dockerfile-base -t "$(BASE_IMAGE)" --progress plain
+.PHONY: help
+help: ## Show this help
+	@awk 'BEGIN { FS = ":.*## " } \
+		/^##@ / { printf "\n%s\n", substr($$0, 5) } \
+		/^[a-zA-Z0-9_.\/-]+:([^=]|$$).*## / { printf "  %-26s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 
-build-docker-image: build-base-docker-image
-	docker build . --build-arg BASE_IMAGE="$(BASE_IMAGE)" -t "ripta/emojivoto:$(IMAGE_TAG)" --progress plain
+##@ Build
 
-web:
+.PHONY: build
+build: build-web build-emoji-svc build-voting-svc ## Generate protos, test, and build every service and the webapp
+
+.PHONY: build-web
+build-web: ## Build the web service, vote-bot, and webapp bundle
 	$(MAKE) -C emojivoto-web
 
-emoji-svc:
+.PHONY: build-emoji-svc
+build-emoji-svc: ## Build the emoji service
 	$(MAKE) -C emojivoto-emoji-svc
 
-voting-svc:
+.PHONY: build-voting-svc
+build-voting-svc: ## Build the voting service
 	$(MAKE) -C emojivoto-voting-svc
 
-build: web emoji-svc voting-svc
+##@ Docker
 
-multi-arch:
-	$(MAKE) -C emojivoto-web build-multi-arch
-	$(MAKE) -C emojivoto-emoji-svc build-multi-arch
-	$(MAKE) -C emojivoto-voting-svc build-multi-arch
+.PHONY: build-base-docker-image
+build-base-docker-image: ## Build the Go and Node base image
+	docker build . -f Dockerfile-base -t "$(BASE_IMAGE)" --progress plain
 
-deploy-to-minikube:
-	$(MAKE) -C emojivoto-web build-container
-	$(MAKE) -C emojivoto-emoji-svc build-container
-	$(MAKE) -C emojivoto-voting-svc build-container
-	kubectl delete -f emojivoto.yml || echo "ok"
-	kubectl apply -f emojivoto.yml
+.PHONY: build-docker-image
+build-docker-image: build-base-docker-image ## Build the app image, tagged IMAGE (default emojivoto:local)
+	docker build . --build-arg BASE_IMAGE="$(BASE_IMAGE)" -t "$(IMAGE)" --progress plain
 
-deploy-to-docker-compose:
-	docker-compose stop
-	docker-compose rm -vf
-	$(MAKE) -C emojivoto-web build-container
-	$(MAKE) -C emojivoto-emoji-svc build-container
-	$(MAKE) -C emojivoto-voting-svc build-container
-	docker-compose -f ./docker-compose.yml up -d
-
-push-%:
-	docker push buoyantio/emojivoto-$*:$(IMAGE_TAG)
-
-push: push-svc-base push-emoji-svc push-voting-svc push-web
+.PHONY: deploy-to-docker-compose
+deploy-to-docker-compose: build-docker-image ## Build the app image and run it with docker compose
+	EMOJIVOTO_IMAGE="$(IMAGE)" docker compose up -d --force-recreate

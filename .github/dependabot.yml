@@ -26,9 +26,6 @@ updates:
   # the Debian image the app runs on.
   - package-ecosystem: docker
     directory: /
-    # Unmaintained and does not build. Bumping its images would not fix that.
-    exclude-paths:
-      - Dockerfile-multi-arch
     schedule:
       interval: weekly
     groups:
