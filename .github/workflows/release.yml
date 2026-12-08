@@ -1,0 +1,88 @@
+# Publishes a release when a v* tag is pushed:
+#
+# - The app image, for amd64 and arm64, to ghcr.io/<owner>/emojivoto.
+# - The rendered manifests, as a Flux OCI artifact, to
+#   ghcr.io/<owner>/emojivoto-manifests.
+# - The same manifests, as files on a GitHub release.
+#
+# Cloud Build still builds every PR and every push to main.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write # create the GitHub release
+  packages: write # push to GHCR
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # The manifests and compose file pin the image tag, so a release must
+      # bump them first.
+      - name: Check that the manifests pin this tag
+        run: |
+          grep -qx "  newTag: $TAG" kustomize/deployment/kustomization.yml \
+            || { echo "::error::kustomize/deployment/kustomization.yml does not pin $TAG"; exit 1; }
+          grep -qF "emojivoto:$TAG}" docker-compose.yml \
+            || { echo "::error::docker-compose.yml does not default to $TAG"; exit 1; }
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Tagged by a hash of Dockerfile-base, as in cloudbuild.yaml. It is
+      # built only when that hash is new.
+      - name: Build the base image
+        id: base
+        run: |
+          base="$IMAGE-base:dockerfile-$(sha256sum Dockerfile-base | cut -c1-12)"
+          echo "image=$base" >> "$GITHUB_OUTPUT"
+          if docker buildx imagetools inspect "$base" > /dev/null 2>&1; then
+            echo "Reusing $base"
+          else
+            docker buildx build -f Dockerfile-base -t "$base" --push .
+          fi
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          build-args: BASE_IMAGE=${{ steps.base.outputs.image }}
+          tags: |
+            ${{ env.IMAGE }}:${{ env.TAG }}
+            ${{ env.IMAGE }}:latest
+          push: true
+
+      - name: Render the manifests
+        run: |
+          mkdir manifests
+          kubectl kustomize kustomize/deployment > manifests/emojivoto.yml
+          for overlay in daemonset statefulset job tracing; do
+            kubectl kustomize "kustomize/$overlay" > "manifests/emojivoto-$overlay.yml"
+          done
+
+      - uses: fluxcd/flux2/action@main
+
+      - name: Push the manifests to GHCR
+        run: |
+          flux push artifact "oci://$IMAGE-manifests:$TAG" \
+            --path=manifests \
+            --source="${{ github.server_url }}/${{ github.repository }}" \
+            --revision="$TAG@sha1:${{ github.sha }}"
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$TAG" manifests/*.yml --verify-tag --generate-notes

@@ -22,6 +22,14 @@ updates:
       npm:
         update-types: [minor, patch]
 
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        update-types: [minor, patch]
+
   # Dockerfile and Dockerfile-base: the Go and Node images in the base, and
   # the Debian image the app runs on.
   - package-ecosystem: docker
