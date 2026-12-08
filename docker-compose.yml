@@ -1,8 +1,12 @@
-version: '3'
+# One image holds every binary, so each service names its command.
+# EMOJIVOTO_IMAGE picks another image; make deploy-to-docker-compose sets it
+# to a local build.
+x-image: &image ${EMOJIVOTO_IMAGE:-ghcr.io/ripta/emojivoto:v14}
 
 services:
   web:
-    image: buoyantio/emojivoto-web:v11
+    image: *image
+    command: emojivoto-web
     environment:
       - WEB_PORT=8080
       - EMOJISVC_HOST=emoji-svc:8080
@@ -15,23 +19,27 @@ services:
       - emoji-svc
 
   vote-bot:
-    image: buoyantio/emojivoto-web:v11
-    entrypoint: emojivoto-vote-bot
+    image: *image
+    command: emojivoto-vote-bot
     environment:
       - WEB_HOST=web:8080
     depends_on:
       - web
 
   emoji-svc:
-    image: buoyantio/emojivoto-emoji-svc:v11
+    image: *image
+    command: emojivoto-emoji-svc
     environment:
       - GRPC_PORT=8080
     ports:
       - "8081:8080"
 
   voting-svc:
-    image: buoyantio/emojivoto-voting-svc:v11
+    image: *image
+    command: emojivoto-voting-svc
     environment:
       - GRPC_PORT=8080
+      # Votes for doughnut always fail, so there is an error to find.
+      - FAILURE_RATE=1.0
     ports:
       - "8082:8080"
