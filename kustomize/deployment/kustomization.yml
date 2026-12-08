@@ -4,3 +4,7 @@ resources:
 - emoji.yml
 - voting.yml
 - vote-bot.yml
+# The release tag. The release workflow checks that it matches the git tag.
+images:
+- name: ghcr.io/ripta/emojivoto
+  newTag: v14
