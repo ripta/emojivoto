@@ -51,9 +51,15 @@ Deploy the application to Minikube using the Linkerd2 service mesh.
 
 ### In docker-compose
 
-It's also possible to run the app with docker-compose (without Linkerd2).
+It's also possible to run the app with docker compose (without Linkerd2).
 
-Build and run:
+Run the released image:
+
+```bash
+docker compose up -d
+```
+
+Or build the image from this checkout and run that:
 
 ```bash
 make deploy-to-docker-compose
@@ -63,11 +69,36 @@ The web app will be running on port 8080 of your docker host.
 
 ### Via URL
 
-To deploy standalone to an existing cluster:
+To deploy standalone to an existing cluster, apply a release's manifests:
 
 ```bash
-kubectl apply -k github.com/BuoyantIO/emojivoto/kustomize/deployment
+kubectl apply -f https://github.com/ripta/emojivoto/releases/latest/download/emojivoto.yml
 ```
+
+Each release also attaches `emojivoto-daemonset.yml`,
+`emojivoto-statefulset.yml`, `emojivoto-job.yml` and `emojivoto-tracing.yml`.
+
+Or apply the kustomization straight from git, at a release tag:
+
+```bash
+kubectl apply -k 'github.com/ripta/emojivoto/kustomize/deployment?ref=v14'
+```
+
+With Flux, point an `OCIRepository` at
+`oci://ghcr.io/ripta/emojivoto-manifests`. Each release pushes the same
+manifests there, tagged with its version.
+
+### Images
+
+One image, `ghcr.io/ripta/emojivoto`, holds every binary, for amd64 and
+arm64. Each container names the one it runs:
+
+| Command | Component |
+| --- | --- |
+| `emojivoto-web` | Web frontend and REST API |
+| `emojivoto-emoji-svc` | Emoji gRPC service |
+| `emojivoto-voting-svc` | Voting gRPC service |
+| `emojivoto-vote-bot` | Traffic generator |
 
 ### Workload variants
 
@@ -124,42 +155,36 @@ make build
 
 ## Releasing a new version
 
-To build and push multi-arch docker images:
+Releases are published by `.github/workflows/release.yml` when a `v*` tag is
+pushed.
 
-1. Update the tag name in `common.mk`
-1. Create the Buildx builder instance
+1. Set the new tag in two places, and merge the change:
+    - `newTag` in `kustomize/deployment/kustomization.yml`
+    - the default image in `docker-compose.yml`
 
-    ```bash
-    docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
-    docker buildx create --name=multiarch-builder --driver=docker-container --use
-    docker buildx inspect multiarch-builder --bootstrap
-    ```
-
-1. Build & push the multi-arch docker images to hub.docker.com
+1. Tag the merge commit and push the tag:
 
     ```bash
-    docker login
-    make multi-arch
+    git tag v15
+    git push origin v15
     ```
 
-1. Update:
-    - `docker-compose.yml`
-    - `kustomize/deployment/emoji.yml`
-    - `kustomize/deployment/vote-bot.yml`
-    - `kustomize/deployment/voting.yml`
-    - `kustomize/deployment/web.yml`
+The workflow fails unless both files name the tag. It then:
 
-1. Distribute to the Linkerd website repo
+- builds the image for amd64 and arm64 and pushes it to
+  `ghcr.io/ripta/emojivoto`, as the tag and as `latest`;
+- renders every overlay and pushes the manifests to
+  `ghcr.io/ripta/emojivoto-manifests` as a Flux OCI artifact;
+- creates a GitHub release with the same manifests attached.
 
-    ```bash
-    kubectl kustomize kustomize/deployment  > ../website/run.linkerd.io/public/emojivoto.yml
-    kubectl kustomize kustomize/daemonset   > ../website/run.linkerd.io/public/emojivoto-daemonset.yml
-    kubectl kustomize kustomize/statefulset > ../website/run.linkerd.io/public/emojivoto-statefulset.yml
-    ```
+New GHCR packages are private. After the first release, make
+`emojivoto` and `emojivoto-manifests` public in each package's settings.
 
 ## Prometheus Metrics
 
-By default the voting service exposes Prometheus metrics about current vote count on port `8801`.
+The emoji and voting services expose Prometheus metrics on the port in
+`PROM_PORT`. The manifests set it to `8801`. The voting service's metrics
+include the vote count for each emoji.
 
 This can be disabled by unsetting the `PROM_PORT` environment variable.
 

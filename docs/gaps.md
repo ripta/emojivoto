@@ -10,6 +10,9 @@ Findings are ranked by impact, most first. Line references are as of
 
 ### 1. The fork's image cannot serve the UI
 
+Fixed: the image ships `dist/` and the favicon in `/usr/share/emojivoto`, its
+working directory.
+
 The final stage of [`Dockerfile`](../Dockerfile) copies only the four
 binaries. The web server reads `dist/index_bundle.js` and `./web/favicon.ico`
 relative to its working directory
@@ -20,6 +23,10 @@ relative to its working directory
 bundle.
 
 ### 2. Nothing deploys the fork's image
+
+Fixed: the manifests and compose file run `ghcr.io/ripta/emojivoto`, pinned
+to v14, and name a command per container. A GitHub Actions workflow publishes
+it. The `version` labels are gone.
 
 Cloud Build pushes `gcr.io/$PROJECT_ID/emojivoto:commit-*`. Every manifest
 still runs upstream's images:
@@ -38,6 +45,8 @@ image per service. The manifests need a `command` per container to match.
 
 ### 3. The doughnut failure is off
 
+Fixed: the manifests and compose file set `FAILURE_RATE=1.0` on voting.
+
 The UI says voting for doughnut "always returns an error"
 ([`Vote.jsx`](../emojivoto-web/webapp/js/components/Vote.jsx)). Upstream's
 training commit (`c8a51d8`) made that failure opt-in through `FAILURE_RATE`
@@ -53,6 +62,9 @@ is a 500. A mesh demo that shows the wrong status teaches the wrong lesson.
 Upstream agreed to replace it with generic "an error occurred" text.
 
 ### 5. The documented build and deploy paths are broken
+
+Fixed: the dead targets and `Dockerfile-multi-arch` are gone.
+`deploy-to-docker-compose` builds the single image and runs it.
 
 Read, not run:
 
