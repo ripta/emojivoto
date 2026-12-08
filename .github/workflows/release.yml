@@ -5,12 +5,23 @@
 #   ghcr.io/<owner>/emojivoto-manifests.
 # - The same manifests, as files on a GitHub release.
 #
-# Cloud Build still builds every PR and every push to main.
+# A PR that touches the image or the manifests runs the same build as a dry
+# run. It builds both platforms and renders the manifests, but publishes
+# nothing except the base image. Cloud Build still builds every PR and every
+# push to main.
 name: release
 
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - "Dockerfile*"
+      - "**/Makefile"
+      - common.mk
+      - docker-compose.yml
+      - "kustomize/**"
 
 permissions:
   contents: write # create the GitHub release
@@ -21,13 +32,15 @@ jobs:
     runs-on: ubuntu-latest
     env:
       IMAGE: ghcr.io/${{ github.repository }}
-      TAG: ${{ github.ref_name }}
+      RELEASE: ${{ github.ref_type == 'tag' }}
+      TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'dry-run' }}
     steps:
       - uses: actions/checkout@v5
 
       # The manifests and compose file pin the image tag, so a release must
       # bump them first.
       - name: Check that the manifests pin this tag
+        if: env.RELEASE == 'true'
         run: |
           grep -qx "  newTag: $TAG" kustomize/deployment/kustomization.yml \
             || { echo "::error::kustomize/deployment/kustomization.yml does not pin $TAG"; exit 1; }
@@ -43,7 +56,8 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # Tagged by a hash of Dockerfile-base, as in cloudbuild.yaml. It is
-      # built only when that hash is new.
+      # built only when that hash is new. The app build pulls it from the
+      # registry, so a dry run pushes it too.
       - name: Build the base image
         id: base
         run: |
@@ -63,7 +77,7 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:${{ env.TAG }}
             ${{ env.IMAGE }}:latest
-          push: true
+          push: ${{ env.RELEASE == 'true' }}
 
       - name: Render the manifests
         run: |
@@ -74,8 +88,10 @@ jobs:
           done
 
       - uses: fluxcd/flux2/action@main
+        if: env.RELEASE == 'true'
 
       - name: Push the manifests to GHCR
+        if: env.RELEASE == 'true'
         run: |
           flux push artifact "oci://$IMAGE-manifests:$TAG" \
             --path=manifests \
@@ -83,6 +99,7 @@ jobs:
             --revision="$TAG@sha1:${{ github.sha }}"
 
       - name: Create the GitHub release
+        if: env.RELEASE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$TAG" manifests/*.yml --verify-tag --generate-notes
