@@ -68,6 +68,8 @@ steps:
           echo "Not a main build; pushing nothing"
         fi
 
+timeout: 900s
+
 options:
   # The PR build's service account cannot write to the default logs bucket.
   logging: CLOUD_LOGGING_ONLY
